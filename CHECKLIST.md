@@ -97,7 +97,7 @@ One critic round each. These are our own opinions of three images, not measureme
 
 Request: `a rainy city street at night`
 
-| Before the critic ([prompt](images/street-before-critic.txt)) | After the critic ([prompt](images/street-after-critic.txt)) |
+| Before the critic ([prompt](images/street-before-critic.txt), [formulas](images/street-before-critic.glsl)) | After the critic ([prompt](images/street-after-critic.txt), [formulas](images/street-after-critic.glsl)) |
 |---|---|
 | ![Street, before the critic](images/street-before-critic.jpg) | ![Street, after the critic](images/street-after-critic.jpg) |
 
@@ -107,7 +107,7 @@ Better: cars, person, readable signs, crosswalk, shop interiors. Still fake: sim
 
 Request: `a snowy mountain lake at blue hour, 100% calm water`
 
-| Before the critic ([prompt](images/lake-1-before-critic.txt)) | After the critic ([prompt](images/lake-1-after-critic.txt)) |
+| Before the critic ([prompt](images/lake-1-before-critic.txt), [formulas](images/lake-1-before-critic.glsl)) | After the critic ([prompt](images/lake-1-after-critic.txt), [formulas](images/lake-1-after-critic.glsl)) |
 |---|---|
 | ![Lake 1, before the critic](images/lake-1-before-critic.jpg) | ![Lake 1, after the critic](images/lake-1-after-critic.jpg) |
 
@@ -117,7 +117,7 @@ Mixed: better rocks and lake bed, but an odd spike on the mountain and trees tha
 
 Request: `a snowy mountain lake at blue hour, 100% calm water`
 
-| Before the critic ([prompt](images/lake-2-before-critic.txt)) | After the critic ([prompt](images/lake-2-after-critic.txt)) |
+| Before the critic ([prompt](images/lake-2-before-critic.txt), [formulas](images/lake-2-before-critic.glsl)) | After the critic ([prompt](images/lake-2-after-critic.txt), [formulas](images/lake-2-after-critic.glsl)) |
 |---|---|
 | ![Lake 2, before the critic](images/lake-2-before-critic.jpg) | ![Lake 2, after the critic](images/lake-2-after-critic.jpg) |
 
