@@ -1,99 +1,50 @@
 # Photorealism checklist
 
-What `generate_image.py` has and lacks in photo mode, compared with four research papers, common photography practice and advice from creative directors.
+Photo mode of `generate_image.py`, as of 31 December 2026.
 
-✅ have it · 🟡 partly · ❌ missing · ➖ not planned (31 December 2026)
+## To do
 
-## 1. Plan the scene
+**1. Prompt.** Test: old against new, two drafts each, picked blind.
+- [ ] Idea: what the photo is about, who took it and why
+- [ ] Light: one main source, its direction, hardness and effect on surfaces
+- [ ] Colors: three to five, and which objects carry them
+- [ ] Camera position and lens: a reason for each
+- [ ] Sizes in meters for every main object
+- [ ] Materials: how each one handles light, worked out for each scene
+- [ ] Wear and clutter that suit the place
+- [ ] Placement: things only where they would really be, unevenly spaced, touching the ground with contact shadows
+- [ ] Visible choices, not mood words like "cinematic"
+- [ ] Golden light, haze, blurry backgrounds, symmetry and spotless surfaces only with a reason
 
-| Status | Idea | Source |
-|---|---|---|
-| ✅ | Ask for a photo, not a drawing | CEVR |
-| ❌ | Idea: what the photo is about, who took it and why | Creatives |
-| ❌ | Three to five colors, and which objects carry them | Creatives |
-| ❌ | Visible choices instead of mood words like "cinematic" | Creatives |
-| 🟡 | No clichés without a reason: golden light, haze, blurry backgrounds, perfect symmetry, spotless surfaces | CEVR, creatives |
-| 🟡 | Detailed plan before any code (ours is 2–3 sentences) | InfiniDream |
-| ➖ | A reference picture to aim for (text prompts only) | InfiniDream |
+**2. Code.** Test: small code tests.
+- [ ] Send back pictures that are too dark or too bright
+- [ ] Always close the hidden browser
 
-## 2. Build the objects
+**3. Critic.** Test: same starting photo, one change at a time.
+- [ ] Fix only the worst one or two flaws per round
+- [ ] Separate critic that didn't write the code
+- [ ] More rounds, stopping when nothing looks fake
 
-| Status | Idea | Source |
-|---|---|---|
-| ❌ | Materials: the model works out how each one handles light, for each scene | Our idea |
-| ➖ | Ready-made formulas for specific things: rocks, snow, trees, mountains, water (we keep only general noise) | CEVR, Infinigen |
-| ❌ | Wear, dirt and clutter that suit the place | CEVR, creatives |
-| ❌ | Real sizes in meters for every main object | CEVR |
-| ✅ | Detail that fades with distance | Infinigen |
+**4. Finish.** Test: by eye.
+- [ ] Full HD or 4K redraw from saved formulas, with camera effects that scale
+- [ ] Focus blur
+- [ ] Motion blur
 
-## 3. Place the objects
+## Done
 
-| Status | Idea | Source |
-|---|---|---|
-| ✅ | Foreground, middle and background | CEVR |
-| 🟡 | Random spacing with a minimum gap, plus random size and rotation | Infinigen |
-| ❌ | Things only where they would really be | Infinigen |
-| ❌ | Objects properly touching the ground, with contact shadows | InfiniDream, creatives |
-| ➖ | The model sets the rules, code works out exact positions (our model writes the positions itself) | InfiniDream |
+- [x] Shot plan before any code: light, framing, lens, polarizer
+- [x] 21 camera values chosen per scene, within fixed limits: exposure, color, contrast, texture, local brightness, lens flaws, grain
+- [x] Code errors and flat pictures sent back, up to 3 tries
+- [x] Critic sees the photo, shot plan, formulas and camera values
+- [x] Every version saved with its prompt and formulas
 
-## 4. Light and air
+## Not planned
 
-| Status | Idea | Source |
-|---|---|---|
-| 🟡 | Physically based sky and sun | CEVR, Infinigen |
-| 🟡 | One main light: source, direction, hardness and its effect on surfaces | Photography, creatives |
-| 🟡 | Light bouncing between surfaces (ours is approximate) | CEVR, Infinigen |
-| 🟡 | Distance haze from a real visibility formula | CEVR |
+Ready-made formulas for specific things, reference pictures, camera brand names, "8K" or "masterpiece", stopping slow drawings early, training a model, Blender, animation.
 
-## 5. Camera and finish
+## Tests
 
-| Status | Control | Source |
-|---|---|---|
-| ✅ | Framing: position, height, tilt, crop | CEVR |
-| ✅ | Lens length: wide or telephoto | CEVR |
-| ✅ | Reflections: polarizer | Photography |
-| ❌ | Focus: distance and background blur | CEVR |
-| ❌ | Motion: shutter speed | Photography |
-| ✅ | Overall brightness: exposure | CEVR |
-| ✅ | Overall color cast: white balance | CEVR |
-| ✅ | Contrast: blacks and highlights | CEVR |
-| ✅ | Color style: saturation and color grading | CEVR, photography |
-| ✅ | Local brightness: dark corners, dodge and burn, graduated filter | CEVR, photography |
-| ✅ | Lens flaws: softness, glow, color fringing, flare | CEVR, photography |
-| ✅ | Texture: sharpening and clarity | CEVR, photography |
-| ✅ | Grain | CEVR |
-| 🟡 | JPEG compression (ours is much lighter) | CEVR |
-| ❌ | Full HD or 4K redraw from saved formulas | Our idea |
-| ❌ | Camera effects that scale with image size | Our idea |
-
-## 6. Check and improve
-
-| Status | Idea | Source |
-|---|---|---|
-| ✅ | Send code errors back to be fixed | CEVR, InfiniDream |
-| 🟡 | Measure the picture and send back unusable ones (ours catches flat ones, not too dark or too bright) | CEVR, our idea |
-| ❌ | Always close the hidden browser, even if stopped halfway | Our idea |
-| ❌ | Fix only the worst one or two flaws per round | Creatives |
-| ✅ | The model sees its picture and fixes it | CEVR, InfiniDream |
-| 🟡 | More rounds, stopping early when nothing looks fake (ours does a fixed number, 1 by default; they allow up to 6) | CEVR, InfiniDream |
-| ❌ | Separate critic that didn't write the code | CEVR |
-| 🟡 | Each fix names the exact line and new value | CEVR |
-| 🟡 | Keep the best version (ours saves all, and a person picks) | CEVR, InfiniDream |
-
-## Evidence from the papers
-
-| Paper | Measure | Result |
-|---|---|---|
-| CEVR | KD, lower is better | Full system 0.396, without the critic 0.448, without parts and scene kits 0.417 |
-| CEVR | KD | Saving as JPEG lowers it by 0.22–0.25 |
-| InfiniDream | ImageReward, higher is better | No critic rounds -1.42, 3 rounds -0.82, 6 rounds -0.58 |
-| InfiniDream | ImageReward | Without the planner -1.02, with it -0.58 |
-
-InfiniDream's scores cover single plants and animals, not whole scenes.
-
-## Our tests
-
-One critic round each. These are our own opinions of three images, not measurements.
+One critic round each. Opinions, not measurements. The lakes used earlier versions of the script.
 
 ### Street
 
@@ -125,30 +76,21 @@ Request: `a snowy mountain lake at blue hour, 100% calm water`
 
 Much better: broken mountains, tiled lake bed and icon-like trees all fixed. Still fake: puffy snow and shiny rocks.
 
-The lakes used earlier versions of the script, with fewer camera controls.
+## Evidence
 
-## Build next
+- CEVR (KD, lower is better): full system 0.396, without parts and scene kits 0.417, without the critic 0.448.
+- InfiniDream (ImageReward, higher is better; single plants and animals): no critic rounds -1.42, 3 rounds -0.82, 6 rounds -0.58, 6 rounds without the planner -1.02.
+- The advice from creatives is experience, not tests, and was written for image models.
 
-| Step | What | How we check it |
-|---|---|---|
-| 1 | Prompt: idea, light, colors, camera reasons, sizes, materials, wear, placement, contact with the ground, visible choices, clichés | Old and new prompts, two drafts each, picked blind |
-| 2 | Code: catch too dark or too bright, always close the browser | Small code tests |
-| 3 | Critic: fewer fixes per round, then a separate critic, then more rounds | Same starting photo, old critic against new |
-| 4 | Finish: larger redraws with scaled camera effects, then focus and motion blur | Compared by eye |
+## Sources
 
-Also not planned: camera brand names, "8K" or "masterpiece", stopping slow drawings early, training a model, Blender, animation, animals, 2D touch-ups, scoring with other AI models.
-
-## Papers
-
+Papers:
 - **CEVR:** [Image to Code to Image: Bridging the Photorealism Gap with Coding Agent Harness](https://arxiv.org/abs/2612.27210) (2026)
 - **InfiniDream:** [Open-Ended Photorealistic 3D Worlds Through Procedural Generation](https://arxiv.org/abs/2610.26853) (2026)
 - **ShaderArt:** [Image-Conditioned Shader Code Generation with Vision-Language Models](https://arxiv.org/abs/2612.47350) (2026)
 - **Infinigen:** [Infinite Photorealistic Worlds using Procedural Generation](https://arxiv.org/abs/2306.09310) (2023)
 
-## Advice from creatives
-
-This is experience, not controlled tests, and it was written for image models rather than formulas.
-
+Advice:
 - [How to direct AI art](https://www.overs.studio/guides/how-to-art-direct-ai-images), Overs (2026)
 - [Creative direction](https://adobe.design/ideas/creative-direction-the-secret-to-great-ai-images), Adobe Design (2026)
 - [The Anatomy of an Image](https://figureitoutwithfia.substack.com/p/why-your-ai-images-look-like-ai-and), Fia Houston-Hamilton (2026)
