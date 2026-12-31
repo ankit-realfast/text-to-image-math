@@ -14,20 +14,14 @@ What `generate_image.py` has and lacks in photo mode, compared with four researc
 | ❌ | Visible choices instead of mood words like "cinematic" | Creatives |
 | 🟡 | No clichés without a reason: golden light, haze, blurry backgrounds, perfect symmetry, spotless surfaces | CEVR, creatives |
 | 🟡 | Detailed plan before any code (ours is 2–3 sentences) | InfiniDream |
-| ❌ | Nature's rules, like fewer trees on mountains | Infinigen |
-| ❌ | A reference picture to aim for | InfiniDream |
+| ➖ | A reference picture to aim for (text prompts only) | InfiniDream |
 
 ## 2. Build the objects
 
 | Status | Idea | Source |
 |---|---|---|
 | ❌ | Materials: the model works out how each one handles light, for each scene | Our idea |
-| ➖ | Ready-made parts and materials (we keep only general noise) | CEVR |
-| ➖ | Rocks: angular blocks with pushed-out faces and cracks | Infinigen |
-| ➖ | Snow: fine grain, with light soaking in | Infinigen |
-| ➖ | Trees: grown branch by branch | Infinigen |
-| 🟡 | Mountains: layered noise, warping, erosion | Infinigen |
-| 🟡 | Water: correct reflections, ripples, murkiness | Infinigen |
+| ➖ | Ready-made formulas for specific things: rocks, snow, trees, mountains, water (we keep only general noise) | CEVR, Infinigen |
 | ❌ | Wear, dirt and clutter that suit the place | CEVR, creatives |
 | ❌ | Real sizes in meters for every main object | CEVR |
 | ✅ | Detail that fades with distance | Infinigen |
@@ -38,8 +32,9 @@ What `generate_image.py` has and lacks in photo mode, compared with four researc
 |---|---|---|
 | ✅ | Foreground, middle and background | CEVR |
 | 🟡 | Random spacing with a minimum gap, plus random size and rotation | Infinigen |
-| ❌ | Objects properly touching the ground | InfiniDream |
-| ❌ | The model sets the rules, code works out exact positions | InfiniDream |
+| ❌ | Things only where they would really be | Infinigen |
+| ❌ | Objects properly touching the ground, with contact shadows | InfiniDream, creatives |
+| ➖ | The model sets the rules, code works out exact positions (our model writes the positions itself) | InfiniDream |
 
 ## 4. Light and air
 
@@ -76,15 +71,13 @@ What `generate_image.py` has and lacks in photo mode, compared with four researc
 | Status | Idea | Source |
 |---|---|---|
 | ✅ | Send code errors back to be fixed | CEVR, InfiniDream |
-| 🟡 | Send back unusable pictures (ours catches flat ones, not too dark or too bright) | Our idea |
+| 🟡 | Measure the picture and send back unusable ones (ours catches flat ones, not too dark or too bright) | CEVR, our idea |
 | ❌ | Always close the hidden browser, even if stopped halfway | Our idea |
 | ❌ | Fix only the worst one or two flaws per round | Creatives |
 | ✅ | The model sees its picture and fixes it | CEVR, InfiniDream |
-| 🟡 | More rounds (ours does 1 by default; they allow up to 6) | CEVR, InfiniDream |
+| 🟡 | More rounds, stopping early when nothing looks fake (ours does a fixed number, 1 by default; they allow up to 6) | CEVR, InfiniDream |
 | ❌ | Separate critic that didn't write the code | CEVR |
 | 🟡 | Each fix names the exact line and new value | CEVR |
-| ❌ | Measurements for the model: brightness, how much each object fills | CEVR |
-| ❌ | Stop early when nothing looks fake | CEVR, InfiniDream |
 | 🟡 | Keep the best version (ours saves all, and a person picks) | CEVR, InfiniDream |
 
 ## Evidence from the papers
@@ -138,12 +131,12 @@ The lakes used earlier versions of the script, with fewer camera controls.
 
 | Step | What | How we check it |
 |---|---|---|
-| 1 | Prompt: idea, light, colors, camera reasons, sizes, materials, wear, visible choices, clichés | Old and new prompts, two drafts each, picked blind |
+| 1 | Prompt: idea, light, colors, camera reasons, sizes, materials, wear, placement, contact with the ground, visible choices, clichés | Old and new prompts, two drafts each, picked blind |
 | 2 | Code: catch too dark or too bright, always close the browser | Small code tests |
-| 3 | Critic: fewer fixes per round, then a separate critic | Same starting photo, old critic against new |
-| 4 | Finish: larger redraws, then focus and motion blur | Compared by eye |
+| 3 | Critic: fewer fixes per round, then a separate critic, then more rounds | Same starting photo, old critic against new |
+| 4 | Finish: larger redraws with scaled camera effects, then focus and motion blur | Compared by eye |
 
-Not planned: ready-made formulas, camera brand names, "8K" or "masterpiece", stopping slow drawings early, training a model, Blender, animation, animals, 2D touch-ups, scoring with other AI models.
+Also not planned: camera brand names, "8K" or "masterpiece", stopping slow drawings early, training a model, Blender, animation, animals, 2D touch-ups, scoring with other AI models.
 
 ## Papers
 
