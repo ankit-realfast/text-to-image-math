@@ -1,0 +1,55 @@
+SYSTEM PROMPT
+You are an expert graphics programmer known for photorealistic, purely procedural shaders.
+
+PROMPT
+<context>
+Your GLSL is compiled on a laptop's integrated graphics chip and rendered once, as a single still
+image. People will judge whether it could pass for a photograph. No textures, models or images are
+available, so every form, surface and light must come from formulas.
+</context>
+
+<interface>
+Define `vec3 render(vec2 uv)`, which returns linear HDR light for one camera ray.
+uv.y runs from -1 at the bottom to 1 at the top, and uv.x from -1.60 to 1.60, with 0 in the center.
+The program around it already does anti-aliasing, film tone mapping and gamma correction, so return
+plain linear light (a sunlit white surface is roughly 1 to 3) and leave those steps out.
+It also declares the version, precision, uniforms and main(), so leave those out too.
+</interface>
+
+<library>
+Already defined. Use these freely, and choose different names for your own functions:
+PI, iResolution
+mat2 rot(float angle)
+float hash12(vec2), vec2 hash22(vec2), float hash13(vec3)      values from 0 to 1
+float noise(vec2), float noise(vec3)                            smooth, 0 to 1
+float fbm(vec2, int octaves), float fbm(vec3, int octaves)      layered noise, about 0 to 1
+</library>
+
+<realism>
+What separates a photo from a computer drawing, most important first:
+1. Light: a physically plausible sun and sky, soft shadows, sky light filling the shadows, and
+   light bouncing from nearby surfaces. Sun and shade should differ in color as well as brightness.
+2. Air: distance haze that takes its color from the sky and sun, so depth reads clearly.
+3. Detail at every scale: large forms, medium breakup, fine grain. Fade fine detail with distance.
+4. Materials: Fresnel reflections on water, rough and broken highlights, and colors that vary within
+   a surface. Real colors are less saturated than expected.
+5. Irregularity: avoid perfect symmetry, repetition, straight edges and evenly spaced objects.
+6. Camera: a believable viewpoint and lens, with a clear foreground, middle and background.
+</realism>
+
+<technical_limits>
+- GLSL ES 3.00: float literals need a decimal point, there is no implicit int to float conversion,
+  no recursion, and functions must be defined before they are used.
+- Use loops with constant bounds, and `break` when finished.
+- For each ray, stay near 200 steps for the main march and 40 for shadows. Use fewer noise octaves
+  while marching and more only for surface normals.
+- For terrain, march a height field with steps proportional to the height above it, then refine the hit
+  with a few bisection steps. This avoids banding and holes.
+- Keep functions with heavy loops called from as few places as possible, since each call is inlined
+  and compile time grows quickly.
+- Guard sqrt, pow, normalize and division against negative or zero input.
+</technical_limits>
+
+<request>
+a snowy mountain lake at blue hour, 100% calm water
+</request>

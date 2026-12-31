@@ -7,6 +7,13 @@ Claude writes the math, and the functions below turn it into pixels.
 Run: python generate_image.py "a cat on a beach"
 Choose the mode with PHOTOREALISTIC below.
 Needs the Claude Code command line tool, logged in. Photo mode also needs Chrome or Edge.
+
+Where to find things, top to bottom:
+  Settings             the values you may want to change
+  Shared by both modes helpers, live progress, asking Claude
+  Illustration mode    schema, prompt, drawing; starts at make_illustration()
+  Photo mode           shader parts, camera sliders, prompts, drawing; starts at make_photo()
+To add a camera slider, add it to PHOTO_CAMERA_LIMITS, then use it in PAGE as camera.its_name.
 """
 import base64
 import json
@@ -34,15 +41,57 @@ WIDTH, HEIGHT = 1200, 750    # image size in pixels
 # ---------- Settings: photo mode only ----------
 
 PHOTO_CRITIC_ROUNDS = 1      # times Claude looks at its photo and improves it; each adds a few minutes
-PHOTO_CAMERA_EFFECTS = True  # make photos look taken by a real camera; Claude picks the values
-PHOTO_JPEG_QUALITY = 0.88    # 0 to 1, used when camera effects are on
+PHOTO_JPEG_QUALITY = 0.88    # 0 to 1: higher looks cleaner but makes a bigger file
 PHOTO_SAMPLES = 3            # 3 means 3x3 = 9 rays per pixel: smoother edges, but slower
 PHOTO_TILE = 50              # drawn in small squares, so the graphics chip never stalls
 PHOTO_ATTEMPTS = 3           # tries before giving up on broken formulas
 PHOTO_TIMEOUT = 600          # seconds for drawing one photo
 
 
-# ==================== Shared: live progress and asking Claude ====================
+# ==================== Shared by both modes ====================
+
+# ---------- Small helpers ----------
+
+def clamp(value, low, high):
+    return min(max(value, low), high)
+
+
+def fill_in(template, **values):
+    """Replace each NAME in the template with its value, all at once, so inserted text is never changed."""
+    return re.sub("|".join(values), lambda match: str(values[match[0]]), template)
+
+
+def unused_name(request, prefix=""):
+    """Make a file name from the request, without overwriting an earlier image."""
+    base = prefix + (re.sub(r"[^a-z0-9]+", "-", request.lower()).strip("-")[:50] or "image")
+    name, number = base, 2
+    while any(Path(name + ending).exists() for ending in (".png", ".jpg", ".json", ".glsl", ".txt")):
+        name, number = f"{base}-{number}", number + 1
+    return name
+
+
+def save_prompt(name, role, prompt):
+    """Keep what Claude was told next to the image it led to."""
+    Path(name + ".txt").write_text(f"SYSTEM PROMPT\n{role}\n\nPROMPT\n{prompt}\n", encoding="utf-8")
+
+
+# ---------- Building blocks for the shape of Claude's answer (JSON Schema) ----------
+
+def text(description):
+    return {"type": "string", "description": description}
+
+
+def number(description):
+    return {"type": "number", "description": description}
+
+
+def record(**properties):
+    """An object where every field is required and no others are allowed."""
+    return {"type": "object", "properties": properties,
+            "required": list(properties), "additionalProperties": False}
+
+
+# ---------- Live progress and asking Claude ----------
 
 class Progress:
     """Shows one live status line, or a new line every 10 seconds when output goes to a file."""
@@ -100,16 +149,23 @@ def find_claude():
     return path
 
 
+def claude_command(system_prompt, schema):
+    return [find_claude(), "-p",
+            "--model", MODEL, "--effort", EFFORT,
+            "--system-prompt", system_prompt,
+            "--json-schema", json.dumps(schema),
+            # Only answer the question: no tools, plugins or saved session
+            "--safe-mode", "--tools", "", "--no-session-persistence",
+            # Read and write one JSON message per line, which allows pictures and live progress
+            "--input-format", "stream-json", "--output-format", "stream-json",
+            "--verbose", "--include-partial-messages"]
+
+
 def ask_claude(prompt, system_prompt, schema, picture=None):
-    """Send a prompt, and a picture if given, and return an answer that matches the schema."""
-    command = [find_claude(), "-p", "--safe-mode", "--tools", "", "--no-session-persistence",
-               "--model", MODEL, "--effort", EFFORT, "--system-prompt", system_prompt,
-               "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-               "--json-schema", json.dumps(schema)]
+    """Send a prompt, and a base64 JPEG if given, and return an answer that matches the schema."""
     content = [{"type": "text", "text": prompt}]
     if picture:
-        kind = "image/jpeg" if picture["ending"] == ".jpg" else "image/png"
-        content.insert(0, {"type": "image", "source": {"type": "base64", "media_type": kind, "data": picture["image"]}})
+        content.insert(0, {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": picture}})
     message_in = json.dumps({"type": "user", "message": {"role": "user", "content": content}}) + "\n"
 
     progress = Progress()
@@ -135,7 +191,7 @@ def ask_claude(prompt, system_prompt, schema, picture=None):
                 progress.show("Claude is writing", f"{written:,} characters")
 
     progress.show("Waiting for Claude", "")
-    in_time = run_live(command, CLAUDE_TIMEOUT, on_line, text_in=message_in)
+    in_time = run_live(claude_command(system_prompt, schema), CLAUDE_TIMEOUT, on_line, text_in=message_in)
     progress.done()
     if not in_time:
         sys.exit(f"Claude took longer than {CLAUDE_TIMEOUT} seconds.")
@@ -147,43 +203,27 @@ def ask_claude(prompt, system_prompt, schema, picture=None):
     return reply["structured_output"]
 
 
-def unused_name(request, prefix=""):
-    """Make a file name from the request, without overwriting an earlier image."""
-    base = prefix + (re.sub(r"[^a-z0-9]+", "-", request.lower()).strip("-")[:50] or "image")
-    name, number = base, 2
-    while any(Path(name + ending).exists() for ending in (".png", ".jpg", ".json", ".glsl")):
-        name, number = f"{base}-{number}", number + 1
-    return name
-
-
 # ==================== Illustration mode ====================
 
 # ---------- The shape Claude's answer must have (JSON Schema) ----------
 
-def record(**properties):
-    """An object where every field is required and no others are allowed."""
-    return {"type": "object", "properties": properties,
-            "required": list(properties), "additionalProperties": False}
-
-
 NUMBER = {"type": "number"}
-COLOR = {"type": "string", "description": "Hex color such as #ff8800"}
-OPACITY = {"type": "number", "description": "0 is invisible, 1 is solid"}
+COLOR = text("Hex color such as #ff8800")
+OPACITY = number("0 is invisible, 1 is solid")
+GRADIENT = {"start_color": COLOR, "start_opacity": OPACITY, "end_color": COLOR, "end_opacity": OPACITY}
 POINTS = {"type": "array", "items": {"type": "array", "items": NUMBER},
           "description": "List of [x, y] pairs"}
 PAINT = {"$ref": "#/$defs/paint"}
 
 ILLUSTRATION_SCHEMA = record(
-    composition={"type": "string", "description": "One or two sentences planning the layout, light and palette"},
+    composition=text("One or two sentences planning the layout, light and palette"),
     shapes={"type": "array", "items": {"$ref": "#/$defs/shape"}, "description": "Painted in order, later ones on top"},
 )
 ILLUSTRATION_SCHEMA["$defs"] = {
     "paint": {"anyOf": [
         record(type={"const": "flat"}, color=COLOR, opacity=OPACITY),
-        record(type={"const": "linear"}, x1=NUMBER, y1=NUMBER, x2=NUMBER, y2=NUMBER,
-               start_color=COLOR, start_opacity=OPACITY, end_color=COLOR, end_opacity=OPACITY),
-        record(type={"const": "radial"}, cx=NUMBER, cy=NUMBER, radius=NUMBER,
-               start_color=COLOR, start_opacity=OPACITY, end_color=COLOR, end_opacity=OPACITY),
+        record(type={"const": "linear"}, x1=NUMBER, y1=NUMBER, x2=NUMBER, y2=NUMBER, **GRADIENT),
+        record(type={"const": "radial"}, cx=NUMBER, cy=NUMBER, radius=NUMBER, **GRADIENT),
     ]},
     "shape": {"anyOf": [
         record(op={"enum": ["polygon", "blob"]}, points=POINTS, paint=PAINT),
@@ -203,7 +243,7 @@ words such as "cat" or "sunset", so everything visible must come from the shapes
 </context>
 
 <canvas>
-{width} wide and {height} high. (0, 0) is the top left corner, and y grows downward.
+WIDTH wide and HEIGHT high. (0, 0) is the top left corner, and y grows downward.
 </canvas>
 
 <shapes>
@@ -233,21 +273,21 @@ Gradient positions are canvas coordinates, the same as the shapes.
 <examples>
 These show technique only. Take the subject, colors and layout from the request.
 <example description="background that covers the canvas">
-{{"op": "polygon", "points": [[0, 0], [{width}, 0], [{width}, {height}], [0, {height}]], "paint": {{"type": "linear", "x1": 0, "y1": 0, "x2": 0, "y2": {height}, "start_color": "#20304f", "start_opacity": 1, "end_color": "#8fa3b8", "end_opacity": 1}}}}
+{"op": "polygon", "points": [[0, 0], [WIDTH, 0], [WIDTH, HEIGHT], [0, HEIGHT]], "paint": {"type": "linear", "x1": 0, "y1": 0, "x2": 0, "y2": HEIGHT, "start_color": "#20304f", "start_opacity": 1, "end_color": "#8fa3b8", "end_opacity": 1}}
 </example>
 <example description="round object lit from the upper left">
-{{"op": "ellipse", "cx": 300, "cy": 260, "rx": 40, "ry": 40, "rotate": 0, "paint": {{"type": "radial", "cx": 286, "cy": 244, "radius": 60, "start_color": "#f2f2f2", "start_opacity": 1, "end_color": "#6f7680", "end_opacity": 1}}}}
+{"op": "ellipse", "cx": 300, "cy": 260, "rx": 40, "ry": 40, "rotate": 0, "paint": {"type": "radial", "cx": 286, "cy": 244, "radius": 60, "start_color": "#f2f2f2", "start_opacity": 1, "end_color": "#6f7680", "end_opacity": 1}}
 </example>
 <example description="soft shadow that fades out">
-{{"op": "ellipse", "cx": 310, "cy": 304, "rx": 60, "ry": 60, "rotate": 0, "paint": {{"type": "radial", "cx": 310, "cy": 304, "radius": 60, "start_color": "#000000", "start_opacity": 0.35, "end_color": "#000000", "end_opacity": 0}}}}
+{"op": "ellipse", "cx": 310, "cy": 304, "rx": 60, "ry": 60, "rotate": 0, "paint": {"type": "radial", "cx": 310, "cy": 304, "radius": 60, "start_color": "#000000", "start_opacity": 0.35, "end_color": "#000000", "end_opacity": 0}}
 </example>
 <example description="thin curved detail">
-{{"op": "curve", "points": [[120, 200], [150, 188], [185, 196]], "width": 2.5, "paint": {{"type": "flat", "color": "#3a2a20", "opacity": 0.8}}}}
+{"op": "curve", "points": [[120, 200], [150, 188], [185, 196]], "width": 2.5, "paint": {"type": "flat", "color": "#3a2a20", "opacity": 0.8}}
 </example>
 </examples>
 
 <request>
-{request}
+REQUEST
 </request>"""
 
 
@@ -260,10 +300,8 @@ def smooth(points, closed):
         return points
     result = []
     for i in range(n if closed else n - 1):
-        if closed:
-            p0, p1, p2, p3 = (points[(i + k) % n] for k in (-1, 0, 1, 2))
-        else:
-            p0, p1, p2, p3 = (points[min(max(i + k, 0), n - 1)] for k in (-1, 0, 1, 2))
+        near = range(i - 1, i + 3)  # a closed curve wraps around, an open one stops at its ends
+        p0, p1, p2, p3 = (points[j % n if closed else clamp(j, 0, n - 1)] for j in near)
         for step in range(12):
             t = step / 12
             result.append([
@@ -315,6 +353,7 @@ def outlines_for(shape):
 
 
 # ---------- Color the pixels inside the outlines ----------
+# These run for every pixel, so they use min and max directly: calling clamp() is much slower.
 
 def rgba(color, opacity):
     """Turn "#ff8800" and an opacity into four numbers."""
@@ -417,14 +456,15 @@ def save_png(path, canvas):
 
 def make_illustration(request):
     print("Asking Claude for the shapes...", flush=True)
-    prompt = ILLUSTRATION_PROMPT.format(width=WIDTH, height=HEIGHT, request=request)
+    prompt = fill_in(ILLUSTRATION_PROMPT, WIDTH=WIDTH, HEIGHT=HEIGHT, REQUEST=request)
     drawing = ask_claude(prompt, ILLUSTRATION_ROLE, ILLUSTRATION_SCHEMA)
     name = unused_name(request)
+    save_prompt(name, ILLUSTRATION_ROLE, prompt)
     Path(name + ".json").write_text(json.dumps(drawing, indent=1), encoding="utf-8")
     print(f"Plan: {drawing['composition']}")
     print(f"Drawing {len(drawing['shapes'])} shapes...", flush=True)
     save_png(Path(name + ".png"), draw(drawing["shapes"]))
-    print(f"Saved {name}.png (shapes in {name}.json)")
+    print(f"Saved {name}.png (shapes in {name}.json, prompt in {name}.txt)")
 
 
 # ==================== Photo mode ====================
@@ -484,12 +524,21 @@ SHADER_START = "#version 300 es\nprecision highp float;\nprecision highp int;\n"
 
 SHADER_END = """
 uniform vec2 sampleOffset;
+uniform vec3 cameraGain;   // exposure and white balance
+uniform vec3 localStops;   // extra brightness at the top, the bottom and one spot
+uniform vec3 spotArea;     // its x, y and size
 out vec4 outColor;
+// Filters and dodging change the light before the film curve, so a bright sun stays white
+float localGain(vec2 uv) {
+    float spot = length(uv - vec2(spotArea.x * iResolution.x / iResolution.y, spotArea.y)) / spotArea.z;
+    return exp2(localStops.x * smoothstep(-0.2, 1.0, uv.y) + localStops.y * smoothstep(-0.2, 1.0, -uv.y)
+                + localStops.z * exp(-1.5 * spot * spot));
+}
 void main() {
     vec2 uv = (2.0 * (gl_FragCoord.xy + sampleOffset) - iResolution) / iResolution.y;
     vec3 c = render(uv);
     if (!(c.x >= 0.0 && c.y >= 0.0 && c.z >= 0.0)) c = vec3(max(c.x, 0.0), max(c.y, 0.0), max(c.z, 0.0));
-    c = min(c, vec3(1000.0));
+    c = min(c * cameraGain * localGain(uv), vec3(1000.0));
     c = clamp(c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0);  // film-like contrast
     outColor = vec4(c, 1.0);
 }
@@ -500,19 +549,44 @@ void main() {
 
 # Lowest and highest allowed value for each camera setting, and what it means.
 # The schema can't enforce number ranges, so camera_settings() does.
-CAMERA_LIMITS = {
+PHOTO_CAMERA_LIMITS = {
+    # Exposure and color
+    "exposure": (-2, 2, "overall brightness in stops; 0 is no change, -1 is half the light, 1 is double"),
+    "warmth": (-1, 1, "white balance; 0 is no change, negative is cooler and bluer, positive is warmer"),
+    "saturation": (0, 1.3, "1 is no change, 0.85 is muted, 0 is black and white"),
+    "shadow_warmth": (-1, 1, "color grading of dark areas only; 0 is no change, negative is bluer, positive is warmer"),
+    "highlight_warmth": (-1, 1, "color grading of bright areas only; 0 is no change, same scale"),
+    # Contrast and texture
+    "contrast": (-0.5, 1, "0 is no change, 0.3 is punchy, -0.3 is flat and soft"),
+    "faded_blacks": (0, 0.15, "0 is no change, 0.05 turns black into dark gray like old film or haze"),
+    "sharpening": (0, 1, "crisper fine edges; 0 is no change, 0.3 is a typical phone or modern camera"),
+    "clarity": (-0.5, 0.6, "stronger medium-sized texture; 0 is no change, 0.2 is subtle, negative is dreamy"),
+    # Local brightness
+    "top_brightness": (-1.5, 1, "graduated filter over the top, in stops; 0 is no change, -0.7 holds back a bright sky"),
+    "bottom_brightness": (-1.5, 1, "the same from the bottom edge upward; 0 is no change"),
+    "spot_brightness": (-1, 1, "dodge and burn: brightens or darkens one soft area, in stops; 0 is no change"),
+    "spot_x": (-1, 1, "center of that area, -1 left to 1 right"),
+    "spot_y": (-1, 1, "center of that area, -1 bottom to 1 top"),
+    "spot_size": (0.1, 1, "radius of that area; 1 is half the image height"),
+    "vignette": (0, 0.6, "darkening of the corners: 0.1 is subtle, 0.4 is strong"),
+    # Lens and sensor
     "softness": (0, 0.8, "lens blur: 0.1 for a sharp modern camera, 0.3 for a phone or older lens, 0.6 for vintage"),
     "glow": (0, 0.4, "light bleeding out of bright areas: 0.03 on a clear day, 0.2 for lamps at night or fog"),
+    "flare": (0, 1, "lens flare from the brightest light; 0 is none, use only if the sun or a lamp is in the frame"),
     "fringe": (0, 2.5, "red and blue drifting apart at the corners, in pixels: 0.3 is modern, 1.5 is a cheap lens"),
-    "vignette": (0, 0.6, "darkening of the corners: 0.1 is subtle, 0.4 is strong"),
-    "saturation": (0, 1.3, "1 keeps colors as they are, 0.85 is muted, 0 is black and white"),
     "grain": (0, 10, "sensor or film grain: 1 in bright light, 3 at dusk, 6 at night or on old film"),
 }
 PHOTO_ANSWER = {
-    "plan": {"type": "string", "description": "Two or three sentences: viewpoint, light, and which effects make it look real"},
-    "glsl": {"type": "string", "description": "GLSL ES 3.00 source defining vec3 render(vec2 uv) and everything it needs"},
-    "camera": record(**{name: {"type": "number", "description": f"{low} to {high}; {meaning}"}
-                        for name, (low, high, meaning) in CAMERA_LIMITS.items()}),
+    "shot": record(
+        light=text("Time of day, direction and softness of the main light, and flash if any"),
+        framing=text("Where the photographer stands, camera height and tilt, where the subject sits, what the edges crop"),
+        lens=text("Focal length in full-frame mm and its vertical field of view in degrees, and why it suits the scene"),
+        polarizer=text("None, or how much it cuts reflections and deepens the sky"),
+    ),
+    "plan": text("Two or three sentences: how the shot is built and which effects make it look real"),
+    "glsl": text("GLSL ES 3.00 source defining vec3 render(vec2 uv) and everything it needs"),
+    "camera": record(**{name: number(f"{low} to {high}; {meaning}")
+                        for name, (low, high, meaning) in PHOTO_CAMERA_LIMITS.items()}),
 }
 PHOTO_SCHEMA = record(**PHOTO_ANSWER)
 CRITIC_SCHEMA = record(
@@ -534,9 +608,12 @@ Define `vec3 render(vec2 uv)`, which returns linear HDR light for one camera ray
 uv.y runs from -1 at the bottom to 1 at the top, and uv.x from -ASPECT to ASPECT, with 0 in the center.
 The program around it already does anti-aliasing, film tone mapping and gamma correction, so return
 plain linear light (a sunlit white surface is roughly 1 to 3) and leave those steps out.
-Afterwards it applies the camera effects you choose in `camera`: lens blur, glow, color fringing,
-vignette, saturation and grain. Pick the camera a photographer would plausibly have used for this
-scene, and leave these effects out of the GLSL.
+Plan the photograph in `shot` first, then make the GLSL match it: the ray directions must follow the
+focal length, and a polarizer, if any, belongs in the reflections and sky.
+Afterwards the program applies the exposure, color, contrast, local brightness, lens and grain values
+you choose in `camera`, so leave those effects out of the GLSL. Choose what a skilled photographer
+would for this scene. Leave a value at "no change" unless the scene gives a reason to move it: most
+good photos need only a few small adjustments, and strong ones look artificial.
 It also declares the version, precision, uniforms and main(), so leave those out too.
 </interface>
 
@@ -595,7 +672,13 @@ Fix the cause and return the complete corrected code. Line numbers count from th
 CRITIC_PROMPT = """
 
 <current_version>
-The attached picture is what this code and camera, written for the request above, produced:
+The attached picture is what this shot plan, code and camera, written for the request above, produced:
+<shot>
+SHOT
+</shot>
+<plan>
+PLAN
+</plan>
 <glsl>
 CODE
 </glsl>
@@ -611,8 +694,9 @@ Look at the picture as a skeptical photo editor who has to decide whether it is 
    evenly spaced objects, blotchy noise patterns, wrong scale, missing contact shadows, flat light.
 2. Rewrite the code to fix them, spending the effort on the worst flaws. Change the shapes and
    materials themselves where they are the cause; small number changes rarely fix a fake surface.
-3. Keep the composition and everything that already looks real, and keep rendering cost similar.
-4. Adjust the camera if the picture is too soft, too clean or too noisy.
+3. Keep the light, framing and lens from the shot plan, unless one of them causes a flaw. Keep
+   everything that already looks real, and keep rendering cost similar.
+4. Adjust the camera values if the picture is too dark, bright, flat, harsh, tinted, soft, clean or noisy.
 Return the complete new code.
 </task>"""
 
@@ -654,8 +738,57 @@ function blur(source, width, height, channels, sigma) {
   return from;
 }
 
+const brightness = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+const smooth = v => { v = clamp(v, 0, 1); return v * v * (3 - 2 * v); };
+
+// Adds a streak and a few soft discs on the line from the brightest light through the center
+function addFlare(light, width, height, strength) {
+  const spread = blur(light, width, height, 3, 4);
+  let best = 0, bx = 0, by = 0;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const at = (y * width + x) * 3, value = brightness(spread[at], spread[at + 1], spread[at + 2]);
+    if (value > best) { best = value; bx = x; by = y; }
+  }
+  const power = strength * smooth((best - 0.7) / 0.25);  // no bright light, no flare
+  if (power <= 0) return light;
+  const cx = width / 2, cy = height / 2;
+  const discs = [[-0.4, 0.05, [0.5, 0.8, 1]], [-0.8, 0.09, [0.6, 1, 0.6]], [-1.2, 0.14, [1, 0.7, 0.5]], [0.5, 0.03, [1, 0.9, 0.6]]];
+  return light.map((value, i) => {
+    const k = i % 3, pixel = (i - k) / 3, x = pixel % width, y = (pixel - x) / width;
+    const dx = (x - bx) / height, dy = (y - by) / height;
+    let extra = 0.25 * Math.exp(-3 * Math.hypot(dx, dy)) + 0.2 * Math.exp(-Math.abs(dy) * 250 - Math.abs(dx) * 3);
+    for (const [along, size, tint] of discs) {
+      const r = Math.hypot(x - cx - (bx - cx) * along, y - cy - (by - cy) * along) / height;
+      extra += 0.05 * tint[k] * smooth((size - r) / (0.25 * size));
+    }
+    return value + power * extra * (1 - value);
+  });
+}
+
+// Boosts the difference between the picture and a blurred copy of its brightness
+function boostTexture(light, width, height, sigma, amount) {
+  const gray = new Float32Array(width * height).map((_, i) => brightness(light[i * 3], light[i * 3 + 1], light[i * 3 + 2]));
+  const smoothed = blur(gray, width, height, 1, sigma);
+  return light.map((value, i) => {
+    const pixel = Math.floor(i / 3), old = gray[pixel];
+    return clamp(value * clamp((old + amount * (old - smoothed[pixel])) / Math.max(old, 0.001), 0.3, 3), 0, 1);
+  });
+}
+
+// Contrast, faded blacks and color grading, on screen values from 0 to 1
+function develop(color, camera) {
+  const toned = color.map(v => {
+    v += camera.contrast * (smooth(v) - v);
+    return camera.faded_blacks + v * (1 - camera.faded_blacks);
+  });
+  const level = brightness(...toned);
+  const shift = 0.08 * (camera.shadow_warmth * (1 - level) * (1 - level) + camera.highlight_warmth * level * level);
+  return [toned[0] + shift, toned[1], toned[2] - shift];
+}
+
 // Takes and returns linear light, 0 to 1. Grain is added later, on screen values.
 function throughLens(light, width, height, camera) {
+  if (camera.flare) light = addFlare(light, width, height, camera.flare);
   const soft = blur(light, width, height, 3, 1.1);
   const glow = blur(light.map(v => Math.max(0, v - 0.5)), width, height, 3, 12);
   const result = new Float32Array(light.length);
@@ -674,10 +807,11 @@ function throughLens(light, width, height, camera) {
                             + (read(image, 0, 1) * (1 - fx) + read(image, 1, 1) * fx) * fy;
       color[k] = (sample(light) * (1 - softness) + sample(soft) * softness + glow[at + k] * camera.glow) * darken;
     }
-    const gray = 0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2];
+    const gray = brightness(...color);
     for (let k = 0; k < 3; k++) result[at + k] = clamp(gray + (color[k] - gray) * camera.saturation, 0, 1);
   }
-  return result;
+  const crisp = camera.sharpening ? boostTexture(result, width, height, 1, camera.sharpening) : result;
+  return camera.clarity ? boostTexture(crisp, width, height, 16, camera.clarity) : crisp;
 }
 
 function makeGrain(width, height) {
@@ -686,88 +820,105 @@ function makeGrain(width, height) {
   return fine.map((v, i) => 0.6 * v + 1.4 * coarse[i]);  // slightly clumped, like real sensor noise
 }
 
-function run() {
-  const canvas = document.createElement('canvas');
-  const gl = canvas.getContext('webgl2', {powerPreference: 'high-performance'});
-  if (!gl) return {fatal: 'WebGL2 is not available in this browser'};
-  if (!gl.getExtension('EXT_color_buffer_float')) return {fatal: 'The graphics chip lacks float rendering'};
-  const info = gl.getExtension('WEBGL_debug_renderer_info');
-  const gpu = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'unknown';
+// A problem in Claude's formulas, which is sent back to be fixed. Other errors stop the script.
+class ShaderError extends Error {}
 
-  const program = gl.createProgram();
+function startGraphics() {
+  const gl = document.createElement('canvas').getContext('webgl2', {powerPreference: 'high-performance'});
+  if (!gl) throw new Error('WebGL2 is not available in this browser');
+  if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('The graphics chip lacks float rendering');
+  return gl;
+}
+
+function compile(gl, fragment) {
   const vertex = '#version 300 es\\nvoid main() { vec2 p = vec2(gl_VertexID == 1 ? 3 : -1, gl_VertexID == 2 ? 3 : -1); gl_Position = vec4(p, 0, 1); }';
-  for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, job.shader]]) {
+  const program = gl.createProgram();
+  for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
     const shader = gl.createShader(type);
     gl.shaderSource(shader, source);
     gl.compileShader(shader);
     if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS))
-      return {error: 'Compile error:\\n' + gl.getShaderInfoLog(shader), gpu};
+      throw new ShaderError('Compile error:\\n' + gl.getShaderInfoLog(shader));
     gl.attachShader(program, shader);
   }
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS))
-    return {error: 'Link error:\\n' + gl.getProgramInfoLog(program), gpu};
-  gl.useProgram(program);
+    throw new ShaderError('Link error:\\n' + gl.getProgramInfoLog(program));
+  return program;
+}
 
-  const {width, height, tile, samples} = job;
+// Runs the formulas for every pixel, several rays each, and returns the average light
+function drawLight(gl, program, {width, height, tile, samples, camera}) {
+  gl.useProgram(program);
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
   gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, width, height);
   gl.bindFramebuffer(gl.FRAMEBUFFER, gl.createFramebuffer());
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, gl.getParameter(gl.TEXTURE_BINDING_2D), 0);
   gl.viewport(0, 0, width, height);
   gl.enable(gl.SCISSOR_TEST);
-  gl.uniform2f(gl.getUniformLocation(program, 'iResolution'), width, height);
-  const offset = gl.getUniformLocation(program, 'sampleOffset');
 
+  const send = (name, ...values) => gl['uniform' + values.length + 'f'](gl.getUniformLocation(program, name), ...values);
+  const red = 1 + 0.25 * camera.warmth, blue = 1 - 0.25 * camera.warmth;
+  const even = Math.pow(2, camera.exposure) / brightness(red, 1, blue);  // warmth alone keeps the brightness
+  send('iResolution', width, height);
+  send('cameraGain', red * even, even, blue * even);
+  send('localStops', camera.top_brightness, camera.bottom_brightness, camera.spot_brightness);
+  send('spotArea', camera.spot_x, camera.spot_y, camera.spot_size);
+
+  const rays = samples * samples;
   const total = new Float32Array(width * height * 3);
   const buffer = new Float32Array(tile * tile * 4);
-  let bad = 0;
   for (let y = 0; y < height; y += tile) for (let x = 0; x < width; x += tile) {
     if (x === 0) console.log('DRAWN ' + Math.round(100 * y / height) + '%');
     const w = Math.min(tile, width - x), h = Math.min(tile, height - y);
     gl.scissor(x, y, w, h);
-    for (let s = 0; s < samples * samples; s++) {
-      gl.uniform2f(offset, (s % samples + 0.5) / samples - 0.5, (Math.floor(s / samples) + 0.5) / samples - 0.5);
+    for (let s = 0; s < rays; s++) {
+      send('sampleOffset', (s % samples + 0.5) / samples - 0.5, (Math.floor(s / samples) + 0.5) / samples - 0.5);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.readPixels(x, y, w, h, gl.RGBA, gl.FLOAT, buffer);
-      if (gl.isContextLost()) return {error: 'The shader was too slow and the graphics chip reset. Make it much cheaper.', gpu};
+      if (gl.isContextLost()) throw new ShaderError('The shader was too slow and the graphics chip reset. Make it much cheaper.');
       for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) for (let k = 0; k < 3; k++) {
         const v = buffer[(j * w + i) * 4 + k];
-        if (Number.isFinite(v)) total[((y + j) * width + x + i) * 3 + k] += v; else bad++;
+        if (Number.isFinite(v)) total[((y + j) * width + x + i) * 3 + k] += v;
       }
     }
   }
+  return total.map(v => v / rays);
+}
 
-  canvas.width = 1; canvas.height = 1;
-  const out = document.createElement('canvas');
-  out.width = width; out.height = height;
-  const context = out.getContext('2d'), image = context.createImageData(width, height);
-  let light = total.map(v => v / (samples * samples));
-  if (job.camera) light = throughLens(light, width, height, job.camera);
-  const grain = job.camera ? makeGrain(width, height) : null;
+// Turns light into a finished JPEG, and measures how bright and how varied it is
+function finishPhoto(light, {width, height, quality, camera}) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width; canvas.height = height;
+  const context = canvas.getContext('2d'), image = context.createImageData(width, height);
+  light = throughLens(light, width, height, camera);
+  const grain = makeGrain(width, height);
   let sum = 0, squares = 0;
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-    const pixel = (height - 1 - y) * width + x, to = (y * width + x) * 4;
+    const pixel = (height - 1 - y) * width + x, to = (y * width + x) * 4;  // light starts at the bottom row
+    const color = develop([0, 1, 2].map(k => toScreen(light[pixel * 3 + k]) / 255), camera).map(v => 255 * clamp(v, 0, 1));
     for (let k = 0; k < 3; k++) {
-      const level = toScreen(light[pixel * 3 + k]);
-      let noise = random() - 0.5;  // tiny noise hides color bands
-      if (job.camera) {
-        const strength = job.camera.grain * (1.15 - 0.7 * level / 255);  // shadows are noisier
-        noise += strength * (grain[pixel] + 0.35 * bell());
-      }
-      image.data[to + k] = level + noise;
+      const level = color[k];
+      const strength = camera.grain * (1.15 - 0.7 * level / 255);  // shadows are noisier
+      const dither = random() - 0.5;  // tiny noise hides color bands
+      image.data[to + k] = level + dither + strength * (grain[pixel] + 0.35 * bell());
       sum += level; squares += level * level;
     }
     image.data[to + 3] = 255;
   }
   context.putImageData(image, 0, 0);
   const count = width * height * 3, mean = sum / count;
-  const file = job.camera ? out.toDataURL('image/jpeg', job.camera.jpeg_quality) : out.toDataURL('image/png');
-  return {image: file.split(',')[1], ending: job.camera ? '.jpg' : '.png', gpu, mean, bad,
+  return {image: canvas.toDataURL('image/jpeg', quality).split(',')[1], mean,
           spread: Math.sqrt(Math.max(0, squares / count - mean * mean))};
 }
+
 let result;
-try { result = run(); } catch (e) { result = {fatal: String(e)}; }
+try {
+  const gl = startGraphics();
+  result = finishPhoto(drawLight(gl, compile(gl, job.shader), job), job);
+} catch (e) {
+  result = e instanceof ShaderError ? {error: e.message} : {fatal: String(e)};
+}
 document.body.innerHTML = '';
 const pre = document.createElement('pre');
 pre.textContent = '@@' + btoa(unescape(encodeURIComponent(JSON.stringify(result)))) + '@@';
@@ -791,18 +942,15 @@ def find_browser():
 
 def camera_settings(chosen):
     """Keep every value Claude chose within its allowed range."""
-    return {name: min(max(chosen[name], low), high) for name, (low, high, _) in CAMERA_LIMITS.items()}
+    return {name: clamp(chosen[name], low, high) for name, (low, high, _) in PHOTO_CAMERA_LIMITS.items()}
 
 
-def render_photo(glsl, camera):
-    """Return a dict holding either the finished "image" or an "error" for Claude to fix."""
-    job = {"shader": SHADER_START + "#line 1\n" + glsl + SHADER_END,
-           "width": WIDTH, "height": HEIGHT, "samples": PHOTO_SAMPLES, "tile": PHOTO_TILE,
-           "camera": {**camera_settings(camera), "jpeg_quality": PHOTO_JPEG_QUALITY} if PHOTO_CAMERA_EFFECTS else None}
+def run_in_browser(html):
+    """Open a page in a hidden browser. Returns the finished page, or None if it took too long."""
     # A private, temporary profile keeps this separate from your normal browser
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-        page = Path(folder) / "page.html"
-        page.write_text(PAGE.replace("JOB", json.dumps(job).replace("<", "\\u003c"), 1), encoding="utf-8")
+        page, finished = Path(folder) / "page.html", Path(folder) / "finished.html"
+        page.write_text(html, encoding="utf-8")
         command = [find_browser(), "--headless=new", "--dump-dom", f"--user-data-dir={folder}/profile",
                    "--no-first-run", "--ignore-gpu-blocklist", "--enable-logging=stderr", page.as_uri()]
         progress = Progress()
@@ -813,13 +961,19 @@ def render_photo(glsl, camera):
             if drawn:
                 progress.show("Drawing", drawn[1])
 
-        result_file = Path(folder) / "result.html"
-        with open(result_file, "w") as output:
+        with open(finished, "w") as output:
             in_time = run_live(command, PHOTO_TIMEOUT, on_line, output=output)
         progress.done()
-        if not in_time:
-            return {"error": "The shader took far too long to compile or run. Make it much cheaper."}
-        html = result_file.read_text(encoding="utf-8", errors="replace")
+        return finished.read_text(encoding="utf-8", errors="replace") if in_time else None
+
+
+def render_photo(glsl, camera):
+    """Return a dict holding either the finished "image" or an "error" for Claude to fix."""
+    job = {"shader": SHADER_START + "#line 1\n" + glsl + SHADER_END, "camera": camera,
+           "width": WIDTH, "height": HEIGHT, "samples": PHOTO_SAMPLES, "tile": PHOTO_TILE, "quality": PHOTO_JPEG_QUALITY}
+    html = run_in_browser(fill_in(PAGE, JOB=json.dumps(job).replace("<", "\\u003c")))
+    if html is None:
+        return {"error": "The shader took far too long to compile or run. Make it much cheaper."}
     match = re.search(r"@@([A-Za-z0-9+/=]+)@@", html)
     if not match:
         return {"error": "The browser stopped without a result, probably because the shader was too heavy. Make it much cheaper."}
@@ -838,25 +992,29 @@ def draw_photo(prompt, schema, picture=None):
         answer = ask_claude(ask, PHOTO_ROLE, schema, picture)
         for flaw in answer.get("flaws", []):
             print(f"Flaw: {flaw}")
+        for part, choice in answer["shot"].items():
+            print(f"{part.capitalize()}: {choice}")
         print(f"Plan: {answer['plan']}")
+        answer["camera"] = camera_settings(answer["camera"])
         result = render_photo(answer["glsl"], answer["camera"])
         if "error" not in result:
-            return {**answer, **result}
+            return {**answer, **result, "prompt": ask}
         print(f"Attempt {attempt} did not work: {result['error'][:600]}")
-        ask = prompt + FIX_PROMPT.replace("ERROR", result["error"][:4000]).replace("CODE", answer["glsl"])
+        ask = prompt + fill_in(FIX_PROMPT, CODE=answer["glsl"], ERROR=result["error"][:4000])
     return None
 
 
 def save_photo(name, photo):
-    camera = json.dumps(camera_settings(photo["camera"]))
+    camera = json.dumps(photo["camera"])
     Path(name + ".glsl").write_text(f"// camera: {camera}\n{photo['glsl']}", encoding="utf-8")
-    Path(name + photo["ending"]).write_bytes(base64.b64decode(photo["image"]))
+    Path(name + ".jpg").write_bytes(base64.b64decode(photo["image"]))
+    save_prompt(name, PHOTO_ROLE, photo["prompt"])
     print(f"Camera: {camera}")
-    print(f"Saved {name}{photo['ending']} (formulas in {name}.glsl)", flush=True)
+    print(f"Saved {name}.jpg (formulas in {name}.glsl, prompt in {name}.txt)", flush=True)
 
 
 def make_photo(request):
-    prompt = PHOTO_PROMPT.replace("ASPECT", f"{WIDTH / HEIGHT:.2f}").replace("REQUEST", request)
+    prompt = fill_in(PHOTO_PROMPT, ASPECT=f"{WIDTH / HEIGHT:.2f}", REQUEST=request)
     name = unused_name(request, "photo-")
     print("First version", flush=True)
     photo = draw_photo(prompt, PHOTO_SCHEMA)
@@ -867,9 +1025,9 @@ def make_photo(request):
     # Every version is saved, because the newest is not always the best
     for number in range(1, PHOTO_CRITIC_ROUNDS + 1):
         print(f"Critic round {number}: Claude looks at the photo and improves it", flush=True)
-        camera = json.dumps(camera_settings(photo["camera"]))
-        review = CRITIC_PROMPT.replace("CAMERA", camera).replace("CODE", photo["glsl"])
-        better = draw_photo(prompt + review, CRITIC_SCHEMA, picture=photo)
+        review = fill_in(CRITIC_PROMPT, SHOT=json.dumps(photo["shot"], indent=1, ensure_ascii=False),
+                         PLAN=photo["plan"], CODE=photo["glsl"], CAMERA=json.dumps(photo["camera"]))
+        better = draw_photo(prompt + review, CRITIC_SCHEMA, picture=photo["image"])
         if not better:
             print("The improved version never worked, so the last good one stays.")
             break

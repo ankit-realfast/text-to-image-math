@@ -1,8 +1,8 @@
 # Photorealism checklist
 
-`generate_image.py` turns a text prompt into an image made only of math: Claude writes the formulas, and plain code draws them. This checklist compares its photo mode with the ideas in four research papers and with common photography practice. Each idea appears in one step only.
+What `generate_image.py` has and lacks in photo mode, compared with four research papers and common photography practice.
 
-**Status:** ✅ have it · 🟡 partly · ❌ missing (as of 31 December 2026)
+✅ have it · 🟡 partly · ❌ missing (31 December 2026)
 
 ## 1. Plan the scene
 
@@ -42,30 +42,28 @@
 | Status | Idea | Paper |
 |---|---|---|
 | 🟡 | Physically based sky and sun | CEVR, Infinigen |
-| 🟡 | Light chosen for the scene: time of day, direction, flash (step 1) | Photography |
+| ✅ | Light chosen for the scene: time of day, direction, flash | Photography |
 | 🟡 | Light bouncing between surfaces (ours is approximate) | CEVR, Infinigen |
 | 🟡 | Distance haze from a real visibility formula | CEVR |
 
 ## 5. Camera and finish
 
-The model picks the camera settings for each scene, and the code keeps each number within a safe range. Work is planned in two steps. **Step 1** adds prompt questions and simple numbers that start at "no change". **Step 2** adds real blur, which takes longer to draw.
-
-| Status | Control | Source | Plan |
-|---|---|---|---|
-| 🟡 | Framing: position, height (1.5–1.7 m for a person), tilt, crop | CEVR | Step 1 |
-| ❌ | Lens length: wide or telephoto | CEVR | Step 1 |
-| ❌ | Reflections: polarizer | Photography | Step 1 |
-| ❌ | Focus: distance and background blur | CEVR | Step 2 |
-| ❌ | Motion: shutter speed | Photography | Step 2 |
-| ❌ | Overall brightness: exposure | CEVR | Step 1 |
-| ❌ | Overall color cast: white balance | CEVR | Step 1 |
-| 🟡 | Contrast: blacks and highlights (ours is one fixed, film-like curve) | CEVR | Step 1 |
-| 🟡 | Color style: saturation (done) and color grading | CEVR, photography | Step 1 |
-| 🟡 | Local brightness: dark corners (done), dodge and burn, graduated filter | CEVR, photography | Step 1 |
-| 🟡 | Lens flaws: softness, glow and color fringing (done), flare | CEVR, photography | Step 1 |
-| ❌ | Texture: sharpening and clarity | CEVR, photography | Step 1 |
-| ✅ | Grain | CEVR | Done |
-| 🟡 | JPEG compression (ours is much lighter) | CEVR | Not planned |
+| Status | Control | Source |
+|---|---|---|
+| ✅ | Framing: position, height, tilt, crop | CEVR |
+| ✅ | Lens length: wide or telephoto | CEVR |
+| ✅ | Reflections: polarizer | Photography |
+| ❌ | Focus: distance and background blur | CEVR |
+| ❌ | Motion: shutter speed | Photography |
+| ✅ | Overall brightness: exposure | CEVR |
+| ✅ | Overall color cast: white balance | CEVR |
+| ✅ | Contrast: blacks and highlights | CEVR |
+| ✅ | Color style: saturation and color grading | CEVR, photography |
+| ✅ | Local brightness: dark corners, dodge and burn, graduated filter | CEVR, photography |
+| ✅ | Lens flaws: softness, glow, color fringing, flare | CEVR, photography |
+| ✅ | Texture: sharpening and clarity | CEVR, photography |
+| ✅ | Grain | CEVR |
+| 🟡 | JPEG compression (ours is much lighter) | CEVR |
 
 ## 6. Check and improve
 
@@ -80,37 +78,61 @@ The model picks the camera settings for each scene, and the code keeps each numb
 | ❌ | Stop early when nothing looks fake | CEVR, InfiniDream |
 | 🟡 | Keep the best version (ours saves all, and a person picks) | CEVR, InfiniDream |
 
-## Left out on purpose
+## Evidence from the papers
 
-Training our own model (ShaderArt), Blender, animation, animals, 2D touch-ups, and scoring with other AI models.
+| Paper | Measure | Result |
+|---|---|---|
+| CEVR | KD, lower is better | Full system 0.396, without the critic 0.448, without parts and scene kits 0.417 |
+| CEVR | KD | Saving as JPEG lowers it by 0.22–0.25 |
+| InfiniDream | ImageReward, higher is better | No critic rounds -1.42, 3 rounds -0.82, 6 rounds -0.58 |
+| InfiniDream | ImageReward | Without the planner -1.02, with it -0.58 |
 
-## How strong is the evidence?
+InfiniDream's scores cover single plants and animals, not whole scenes.
 
-- **No single part explains CEVR's gain.** On its main realism measure (KD, lower is better), the full system scored 0.396. Removing the critic gave 0.448, and removing the parts and scene kits gave 0.417. Its basic materials were not tested separately.
-- **More rounds helped InfiniDream more.** Its ImageReward score (higher is better) went from -1.42 with no rounds to -0.82 with 3 and -0.58 with 6. That test covered single plants and animals, not whole scenes.
-- **Planning helped InfiniDream.** Without its planner, the same score fell from -0.58 to -1.02.
-- **JPEG compression was a large measured gain in CEVR** (KD fell by 0.22–0.25). The comparison photos were JPEGs too, so the gain may be less visible to the eye.
-- **Medium effort is not proven best.** CEVR used it but did not compare it with other levels.
-- **A gap remains.** CEVR's authors say the distance to real photos "remains wide".
+## Our tests
 
-## Our first tests
+One critic round each. These are our own opinions of three images, not measurements.
 
-These are early results from one scene, a snowy mountain lake, ranked by one person.
+### Street
 
-- **The critic rescued a bad draft.** One round fixed broken mountains, a tiled lake bed and a forest that looked like rows of icons. That image went from last place to first of the three we ranked.
-- **First drafts vary a lot.** The same request gave one decent lake and one badly broken one.
-- **Still visible after the critic:** snow that is too smooth and puffy, and rocks that are too shiny.
-- **Not tested yet:** any other scene in photo mode.
+Request: `a rainy city street at night`
 
-## What to build first
+| Before the critic ([prompt](images/street-before-critic.txt)) | After the critic ([prompt](images/street-after-critic.txt)) |
+|---|---|
+| ![Street, before the critic](images/street-before-critic.jpg) | ![Street, after the critic](images/street-after-critic.jpg) |
 
-This order is our judgment, not a result from the papers.
+Better: cars, person, readable signs, crosswalk, shop interiors. Still fake: simple faces and repeated shop names.
 
-1. Camera controls, step 1. These are quick to add and barely change drawing time.
-2. Rock, snow and tree formulas, with natural spacing. These were the most visible flaws in our test images.
-3. A fuller plan, real sizes and wear. These only change the prompt.
-4. A separate critic that gives exact fixes. This adds one more model call per round.
-5. Camera controls, step 2: focus blur and motion blur, tested on a close-up and a waterfall.
+### Lake 1
+
+Request: `a snowy mountain lake at blue hour, 100% calm water`
+
+| Before the critic ([prompt](images/lake-1-before-critic.txt)) | After the critic ([prompt](images/lake-1-after-critic.txt)) |
+|---|---|
+| ![Lake 1, before the critic](images/lake-1-before-critic.jpg) | ![Lake 1, after the critic](images/lake-1-after-critic.jpg) |
+
+Mixed: better rocks and lake bed, but an odd spike on the mountain and trees that look stamped.
+
+### Lake 2
+
+Request: `a snowy mountain lake at blue hour, 100% calm water`
+
+| Before the critic ([prompt](images/lake-2-before-critic.txt)) | After the critic ([prompt](images/lake-2-after-critic.txt)) |
+|---|---|
+| ![Lake 2, before the critic](images/lake-2-before-critic.jpg) | ![Lake 2, after the critic](images/lake-2-after-critic.jpg) |
+
+Much better: broken mountains, tiled lake bed and icon-like trees all fixed. Still fake: puffy snow and shiny rocks.
+
+The lakes used earlier versions of the script, with fewer camera controls.
+
+## Build next
+
+1. Rock, snow and tree formulas, with natural spacing
+2. Fuller plan, real sizes and wear
+3. Separate critic that gives exact fixes
+4. Focus and motion blur
+
+Not planned: training a model, Blender, animation, animals, 2D touch-ups, scoring with other AI models.
 
 ## Papers
 
