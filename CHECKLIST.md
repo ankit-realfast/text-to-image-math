@@ -1,6 +1,6 @@
 # Photorealism checklist
 
-`generate_image.py` turns a text prompt into an image made only of math: Claude writes the formulas, and plain code draws them. This checklist compares its photo mode with the ideas in four research papers. Each idea appears in one step only.
+`generate_image.py` turns a text prompt into an image made only of math: Claude writes the formulas, and plain code draws them. This checklist compares its photo mode with the ideas in four research papers and with common photography practice. Each idea appears in one step only.
 
 **Status:** ✅ have it · 🟡 partly · ❌ missing (as of 31 December 2026)
 
@@ -42,20 +42,30 @@
 | Status | Idea | Paper |
 |---|---|---|
 | 🟡 | Physically based sky and sun | CEVR, Infinigen |
+| 🟡 | Light chosen for the scene: time of day, direction, flash (step 1) | Photography |
 | 🟡 | Light bouncing between surfaces (ours is approximate) | CEVR, Infinigen |
 | 🟡 | Distance haze from a real visibility formula | CEVR |
 
 ## 5. Camera and finish
 
-| Status | Idea | Paper |
-|---|---|---|
-| 🟡 | Human viewpoint: 1.5–1.7 m high, off-center, slight tilt | CEVR |
-| ❌ | Focus blur: near or far things out of focus | CEVR |
-| ❌ | Light meter that corrects photos that are far too dark or bright | CEVR |
-| 🟡 | Film-like contrast (ours is a simpler curve) | CEVR |
-| ✅ | Lens blur, color fringing, glow, dark corners, grain, muted color | CEVR |
-| ❌ | White balance, sharpening, auto-levels | CEVR |
-| 🟡 | JPEG compression (ours is much lighter) | CEVR |
+The model picks the camera settings for each scene, and the code keeps each number within a safe range. Work is planned in two steps. **Step 1** adds prompt questions and simple numbers that start at "no change". **Step 2** adds real blur, which takes longer to draw.
+
+| Status | Control | Source | Plan |
+|---|---|---|---|
+| 🟡 | Framing: position, height (1.5–1.7 m for a person), tilt, crop | CEVR | Step 1 |
+| ❌ | Lens length: wide or telephoto | CEVR | Step 1 |
+| ❌ | Reflections: polarizer | Photography | Step 1 |
+| ❌ | Focus: distance and background blur | CEVR | Step 2 |
+| ❌ | Motion: shutter speed | Photography | Step 2 |
+| ❌ | Overall brightness: exposure | CEVR | Step 1 |
+| ❌ | Overall color cast: white balance | CEVR | Step 1 |
+| 🟡 | Contrast: blacks and highlights (ours is one fixed, film-like curve) | CEVR | Step 1 |
+| 🟡 | Color style: saturation (done) and color grading | CEVR, photography | Step 1 |
+| 🟡 | Local brightness: dark corners (done), dodge and burn, graduated filter | CEVR, photography | Step 1 |
+| 🟡 | Lens flaws: softness, glow and color fringing (done), flare | CEVR, photography | Step 1 |
+| ❌ | Texture: sharpening and clarity | CEVR, photography | Step 1 |
+| ✅ | Grain | CEVR | Done |
+| 🟡 | JPEG compression (ours is much lighter) | CEVR | Not planned |
 
 ## 6. Check and improve
 
@@ -83,13 +93,24 @@ Training our own model (ShaderArt), Blender, animation, animals, 2D touch-ups, a
 - **Medium effort is not proven best.** CEVR used it but did not compare it with other levels.
 - **A gap remains.** CEVR's authors say the distance to real photos "remains wide".
 
+## Our first tests
+
+These are early results from one scene, a snowy mountain lake, ranked by one person.
+
+- **The critic rescued a bad draft.** One round fixed broken mountains, a tiled lake bed and a forest that looked like rows of icons. That image went from last place to first of the three we ranked.
+- **First drafts vary a lot.** The same request gave one decent lake and one badly broken one.
+- **Still visible after the critic:** snow that is too smooth and puffy, and rocks that are too shiny.
+- **Not tested yet:** any other scene in photo mode.
+
 ## What to build first
 
 This order is our judgment, not a result from the papers.
 
-1. Rock, snow and tree formulas, with natural spacing. These were the most visible flaws in our first test image, a snowy lake.
-2. A fuller plan, real sizes and wear. These only change the prompt.
-3. A separate critic that gives exact fixes. This adds one more model call per round.
+1. Camera controls, step 1. These are quick to add and barely change drawing time.
+2. Rock, snow and tree formulas, with natural spacing. These were the most visible flaws in our test images.
+3. A fuller plan, real sizes and wear. These only change the prompt.
+4. A separate critic that gives exact fixes. This adds one more model call per round.
+5. Camera controls, step 2: focus blur and motion blur, tested on a close-up and a waterfall.
 
 ## Papers
 
